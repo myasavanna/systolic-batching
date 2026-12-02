@@ -1,0 +1,24 @@
+=== Building Systolic Array testbench ===
+verilator --cc --exe --trace --build -Wall -I../rtl \
+	--top-module systolic_array \
+	-o tb_systolic \
+	../rtl/systolic_array.v \
+	../rtl/mac_pe.v \
+	../tb/tb_systolic.cpp
+make[1]: Entering directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+ccache g++  -I.  -MMD -I/home/myasa/verilator/include -I/home/myasa/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=1 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=1 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vsystolic_array.h>"     -Os  -c -o tb_systolic.o ../../tb/tb_systolic.cpp
+../../tb/tb_systolic.cpp: In member function ‘bool SystolicTb::check_result(const char*, int16_t (*)[4], int16_t (*)[4])’:
+../../tb/tb_systolic.cpp:177:48: error: cannot convert ‘VlWide<4>’ to ‘const uint32_t*’ {aka ‘const unsigned int*’}
+  177 |             int32_t rtl_val = extract_acc(dut->acc_out, j);
+      |                                           ~~~~~^~~~~~~
+      |                                                |
+      |                                                VlWide<4>
+../../tb/tb_systolic.cpp:52:37: note:   initializing argument 1 of ‘int32_t extract_acc(const uint32_t*, int)’
+   52 | int32_t extract_acc(const uint32_t* acc_out, int col) {
+      |                     ~~~~~~~~~~~~~~~~^~~~~~~
+make[1]: *** [Vsystolic_array.mk:69: tb_systolic.o] Error 1
+make[1]: Leaving directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+%Error: 'make -C obj_dir -f Vsystolic_array.mk -j 1' exited with 2
+        ... See the manual at https://verilator.org/verilator_doc.html?v=5.054 for more assistance.
+%Error: Command Failed ulimit -s unlimited 2>/dev/null; exec /home/myasa/verilator/bin/verilator_bin --cc --exe --trace --build -Wall -I../rtl --top-module systolic_array -o tb_systolic ../rtl/systolic_array.v ../rtl/mac_pe.v ../tb/tb_systolic.cpp
+make: *** [Makefile:50: test_systolic] Error 2

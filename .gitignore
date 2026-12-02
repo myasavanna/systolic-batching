@@ -1,0 +1,6 @@
+obj_dir/
+*.vcd
+.venv/
+__pycache__/
+*.pth
+.DS_Store

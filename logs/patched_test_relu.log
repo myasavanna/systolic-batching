@@ -1,0 +1,30 @@
+=== Building ReLU testbench ===
+verilator --cc --exe --trace --build -Wall -I../rtl \
+	--top-module relu \
+	-o tb_relu \
+	../rtl/relu.v \
+	../tb/tb_relu.cpp
+make[1]: Entering directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+g++    tb_relu.o verilated.o verilated_vcd_c.o verilated_threads.o Vrelu__ALL.a    -pthread -lpthread -latomic   -o tb_relu
+make[1]: Leaving directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054-62-ge4c94116f
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.294 s (elab=0.000, cvt=0.000, bld=0.293); cpu 0.001 s on 1 threads; allocated 8.973 MB
+=== Running ReLU tests ===
+=== ReLU Testbench ===
+
+  [PASS] positive 5.0: in=5.0000 out=5.0000
+  [PASS] positive 0.125: in=0.1250 out=0.1250
+  [PASS] positive 127.5: in=127.5000 out=127.5000
+  [PASS] positive 0.00390625: in=0.0039 out=0.0039
+  [PASS] negative -1.0: in=-1.0000 out=0.0000
+  [PASS] negative -0.5: in=-0.5000 out=0.0000
+  [PASS] negative -128.0: in=-128.0000 out=0.0000
+  [PASS] negative -0.00390625: in=-0.0039 out=0.0000
+  [PASS] zero: in=0.0000 out=0.0000
+  [PASS] smallest positive: in=0.0039 out=0.0039
+  [PASS] smallest negative: in=-0.0039 out=0.0000
+  [PASS] max positive: in=127.9961 out=127.9961
+  [PASS] min negative: in=-128.0000 out=0.0000
+
+=== Results: 13 passed, 0 failed ===

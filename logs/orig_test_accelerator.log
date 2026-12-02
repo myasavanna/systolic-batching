@@ -1,0 +1,35 @@
+=== Building Accelerator testbench ===
+verilator --cc --exe --trace --build -Wall -I../rtl -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY -Wno-UNUSEDPARAM -Wno-CASEINCOMPLETE \
+	--top-module accelerator_top \
+	-o tb_accelerator \
+	../rtl/accelerator_top.v ../rtl/systolic_array.v ../rtl/mac_pe.v ../rtl/output_buffer.v ../rtl/control_unit.v ../rtl/relu.v \
+	../tb/tb_accelerator.cpp
+make[1]: Entering directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+make[1]: Nothing to be done for 'default'.
+make[1]: Leaving directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054-62-ge4c94116f
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.016 s (elab=0.000, cvt=0.000, bld=0.015); cpu 0.001 s on 1 threads; allocated 9.098 MB
+=== Running Accelerator tests ===
+=== Accelerator Full-System Testbench ===
+
+Test 1: 4x4 identity multiply (single tile)
+  [PASS] 4x4 * I: 4x4 output matches reference
+
+Test 2: 4x4 dense multiply
+  [PASS] Dense 4x4: 4x4 output matches reference
+
+Test 3: 4x4 with ReLU (negative results clamped)
+  [PASS] 4x4 + ReLU: 4x4 output matches reference
+
+Test 4: 8x8 multiply (2x2 tiling)
+  [PASS] 8x8 tiled: 8x8 output matches reference
+
+Test 5: Non-square 6x8 * 8x5 (mixed tile sizes)
+  [PASS] 6x8 * 8x5: 6x5 output matches reference
+
+Test 6: Two-layer FC network
+  [PASS] Layer 1 (FC+ReLU): 4x4 output matches reference
+  [PASS] Layer 2 (FC): 4x2 output matches reference
+
+=== Results: 7 passed, 0 failed ===

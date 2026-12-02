@@ -1,0 +1,53 @@
+=== Building MNIST testbench ===
+verilator --cc --exe --trace --build -Wall -I../rtl -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY -Wno-UNUSEDPARAM -Wno-CASEINCOMPLETE \
+	--top-module accelerator_top \
+	-o tb_mnist \
+	../rtl/accelerator_top.v ../rtl/systolic_array.v ../rtl/mac_pe.v ../rtl/output_buffer.v ../rtl/control_unit.v ../rtl/relu.v \
+	../tb/tb_mnist.cpp
+make[1]: Entering directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+ccache g++  -I.  -MMD -I/home/myasa/verilator/include -I/home/myasa/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=1 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=1 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vaccelerator_top.h>"     -Os  -c -o tb_mnist.o ../../tb/tb_mnist.cpp
+ccache g++ -Os  -I.  -MMD -I/home/myasa/verilator/include -I/home/myasa/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=1 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=1 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vaccelerator_top.h>"     -c -o verilated.o /home/myasa/verilator/include/verilated.cpp
+ccache g++ -Os  -I.  -MMD -I/home/myasa/verilator/include -I/home/myasa/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=1 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=1 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vaccelerator_top.h>"     -c -o verilated_vcd_c.o /home/myasa/verilator/include/verilated_vcd_c.cpp
+ccache g++ -Os  -I.  -MMD -I/home/myasa/verilator/include -I/home/myasa/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=1 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=1 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vaccelerator_top.h>"     -c -o verilated_threads.o /home/myasa/verilator/include/verilated_threads.cpp
+python3 /home/myasa/verilator/bin/verilator_includer -DVL_INCLUDE_OPT=include Vaccelerator_top.cpp Vaccelerator_top___024root__0.cpp Vaccelerator_top__Trace__0.cpp Vaccelerator_top___024root__Slow.cpp Vaccelerator_top___024root__0__Slow.cpp Vaccelerator_top__Syms__Slow.cpp Vaccelerator_top__Trace__0__Slow.cpp Vaccelerator_top__TraceDecls__0__Slow.cpp > Vaccelerator_top__ALL.cpp
+ccache g++ -Os  -I.  -MMD -I/home/myasa/verilator/include -I/home/myasa/verilator/include/vltstd -DVERILATOR=1 -DVM_COVERAGE=0 -DVM_SC=0 -DVM_TIMING=0 -DVM_TRACE=1 -DVM_TRACE_FST=0 -DVM_TRACE_VCD=1 -DVM_TRACE_SAIF=0 -DVM_VPI=0 -faligned-new -fcf-protection=none -Wno-bool-operation -Wno-int-in-bool-context -Wno-shadow -Wno-sign-compare -Wno-subobject-linkage -Wno-tautological-compare -Wno-uninitialized -Wno-unused-but-set-parameter -Wno-unused-but-set-variable -Wno-unused-parameter -Wno-unused-variable  -DVM_PREFIX_INCLUDE="<Vaccelerator_top.h>"     -c -o Vaccelerator_top__ALL.o Vaccelerator_top__ALL.cpp
+g++    tb_mnist.o verilated.o verilated_vcd_c.o verilated_threads.o Vaccelerator_top__ALL.a    -pthread -lpthread -latomic   -o tb_mnist
+rm Vaccelerator_top__ALL.verilator_deplist.tmp
+make[1]: Leaving directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054-62-ge4c94116f
+- Verilator: Built from 0.155 MB sources in 8 modules, into 0.340 MB in 8 C++ files needing 0.000 MB
+- Verilator: Walltime 2.417 s (elab=0.005, cvt=0.032, bld=2.362); cpu 0.054 s on 1 threads; allocated 22.098 MB
+=== Running MNIST inference ===
+=== MNIST Inference on Systolic Array Accelerator ===
+
+Loading quantized weights...
+  Loaded ../data/mnist_weights/fc1_weights.hex: 128x784 = 100352 weights
+  Loaded ../data/mnist_weights/fc2_weights.hex: 64x128 = 8192 weights
+  Loaded ../data/mnist_weights/fc3_weights.hex: 10x64 = 640 weights
+
+Loading test data...
+  Loaded 100 test images (784 pixels each)
+  Loaded 100 test labels
+
+Running inference on 100 test images...
+
+  Image   0: label=7, predicted=7 [OK] (cycles: 273162)
+  Image   1: label=2, predicted=2 [OK] (cycles: 273162)
+  Image   2: label=1, predicted=1 [OK] (cycles: 273162)
+  Image   3: label=0, predicted=0 [OK] (cycles: 273162)
+  Image   4: label=4, predicted=4 [OK] (cycles: 273162)
+  Image   5: label=1, predicted=1 [OK] (cycles: 273162)
+  Image   6: label=4, predicted=4 [OK] (cycles: 273162)
+  Image   7: label=9, predicted=9 [OK] (cycles: 273162)
+  Image   8: label=5, predicted=5 [OK] (cycles: 273162)
+  Image   9: label=9, predicted=9 [OK] (cycles: 273162)
+  Image  18: label=3, predicted=8 [WRONG] (cycles: 273162)
+
+=== MNIST Inference Results ===
+  Test images:        100
+  Correct:            99
+  Accuracy:           99.00%
+  Total cycles:       27316203
+  Avg cycles/image:   273162
+  Array size:         4x4
+  Arithmetic:         Q8.8 fixed-point

@@ -1,0 +1,52 @@
+=== Building Systolic Array testbench ===
+verilator --cc --exe --trace --build -Wall -I../rtl \
+	--top-module systolic_array \
+	-o tb_systolic \
+	../rtl/systolic_array.v \
+	../rtl/mac_pe.v \
+	../tb/tb_systolic.cpp
+make[1]: Entering directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+make[1]: Nothing to be done for 'default'.
+make[1]: Leaving directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054-62-ge4c94116f
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.029 s (elab=0.000, cvt=0.000, bld=0.024); cpu 0.006 s on 1 threads; allocated 9.164 MB
+=== Running Systolic Array tests ===
+=== Systolic Array Testbench (4x4) ===
+
+Test 1: Identity matrix (A * I should give row 3 of A)
+  Reference C[3][*] (bottom row, fixed-point):
+    [   13.000   14.000   15.000   16.000 ]
+  RTL acc_out[*] (bottom row):
+    [   13.000   14.000   15.000   16.000 ]
+  [PASS] A * I
+
+Test 2: Scalar multiply (A * 2I)
+  Reference C[3][*] (bottom row, fixed-point):
+    [   26.000   28.000   30.000   32.000 ]
+  RTL acc_out[*] (bottom row):
+    [   26.000   28.000   30.000   32.000 ]
+  [PASS] A * 2I
+
+Test 3: Zero matrix (A * 0 = 0)
+  Reference C[3][*] (bottom row, fixed-point):
+    [    0.000    0.000    0.000    0.000 ]
+  RTL acc_out[*] (bottom row):
+    [    0.000    0.000    0.000    0.000 ]
+  [PASS] A * 0
+
+Test 4: Dense 4x4 multiply
+  Reference C[3][*] (bottom row, fixed-point):
+    [    2.500    4.000    3.500    5.000 ]
+  RTL acc_out[*] (bottom row):
+    [    2.500    4.000    3.500    5.000 ]
+  [PASS] Dense 4x4
+
+Test 5: Negative values
+  Reference C[3][*] (bottom row, fixed-point):
+    [    3.250   -3.250    4.250   -4.250 ]
+  RTL acc_out[*] (bottom row):
+    [    3.250   -3.250    4.250   -4.250 ]
+  [PASS] Negative mixed
+
+=== Results: 5 passed, 0 failed ===

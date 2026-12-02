@@ -1,0 +1,38 @@
+# Build artifacts
+obj_dir/
+*.o
+*.a
+*.d
+
+# Verilator generated
+*.vcd
+*.fst
+*.dat
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# PyTorch model files
+*.pth
+*.pt
+*.onnx
+
+# macOS
+.DS_Store
+._*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Simulation outputs
+sim/obj_dir/
+sim/*.vcd
+sim/*.fst

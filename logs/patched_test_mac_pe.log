@@ -1,0 +1,48 @@
+=== Building MAC PE testbench ===
+verilator --cc --exe --trace --build -Wall -I../rtl \
+	--top-module mac_pe \
+	-o tb_mac_pe \
+	../rtl/mac_pe.v \
+	../tb/tb_mac_pe.cpp
+make[1]: Entering directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+g++    tb_mac_pe.o verilated.o verilated_vcd_c.o verilated_threads.o Vmac_pe__ALL.a    -pthread -lpthread -latomic   -o tb_mac_pe
+make[1]: Leaving directory '/home/myasa/ca_project/nn-accelerator/sim/obj_dir'
+- V e r i l a t i o n   R e p o r t: Verilator 5.054 2026-11-01 rev v5.054-62-ge4c94116f
+- Verilator: Built from 0.000 MB sources in 0 modules, into 0.000 MB in 0 C++ files needing 0.000 MB
+- Verilator: Walltime 0.409 s (elab=0.000, cvt=0.000, bld=0.408); cpu 0.001 s on 1 threads; allocated 9.227 MB
+=== Running MAC PE tests ===
+=== MAC PE Testbench ===
+
+Test 1: Basic multiply-accumulate (2.5 * 3.0 = 7.5)
+  [PASS] 2.5 * 3.0: acc = 7.5000 (expected 7.5000)
+  [PASS] weight forwarded
+  [PASS] act forwarded
+
+Test 2: Accumulation (7.5 + 1.5 * 2.0 = 10.5)
+  [PASS] 7.5 + 1.5 * 2.0: acc = 10.5000 (expected 10.5000)
+
+Test 3: Negative values (-3.25 * 4.0 = -13.0)
+  [PASS] -3.25 * 4.0: acc = -13.0000 (expected -13.0000)
+
+Test 4: Both negative (-2.0 * -3.0 = 6.0)
+  [PASS] -2.0 * -3.0: acc = 6.0000 (expected 6.0000)
+
+Test 5: Zero multiplication (0.0 * 5.0 = 0.0)
+  [PASS] 0.0 * 5.0: acc = 0.0000 (expected 0.0000)
+
+Test 6: Fractional precision (0.25 * 0.5 = 0.125)
+  [PASS] 0.25 * 0.5: acc = 0.1250 (expected 0.1250)
+
+Test 7: Dot product [1,2,3,4] . [5,6,7,8] = 70
+  [PASS] dot product = 70: acc = 70.0000 (expected 70.0000)
+
+Test 8: Enable signal (disabled should hold state)
+  [PASS] acc unchanged when disabled
+
+Test 9: Clear accumulator resets to new product
+  [PASS] cleared to 1.0 * 1.0: acc = 1.0000 (expected 1.0000)
+
+Test 10: Large values (100.0 * 1.25 = 125.0)
+  [PASS] 100.0 * 1.25: acc = 125.0000 (expected 125.0000)
+
+=== Results: 12 passed, 0 failed ===

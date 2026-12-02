@@ -1,0 +1,457 @@
+diff --git a/model/systolic_model.py b/model/systolic_model.py
+new file mode 100755
+index 0000000..479a7cb
+--- /dev/null
++++ b/model/systolic_model.py
+@@ -0,0 +1,183 @@
++#!/usr/bin/env python3
++"""
++Cycle-accurate model of rtl/mac_pe.v + rtl/systolic_array.v, plus two
++schedulers for running the MNIST network on it:
++
++  baseline : what tb/tb_mnist.cpp does today (one output element at a time,
++             only PE[N-1][0] does useful work).
++  batched  : stream K continuously through the array with a batch of N images
++             so all N*N PEs compute useful MACs.
++
++Semantics copied from the RTL (per clock, when enable=1):
++    w_in(i,j) = top input if i == 0 else w_reg[i-1][j]
++    a_in(i,j) = left input if j == 0 else a_reg[i][j-1]
++    prod      = (w_in * a_in) >>> FRAC_BITS        (arithmetic shift = floor)
++    acc       = prod if clear else acc + prod      (32-bit signed wrap)
++    w_reg, a_reg <= w_in, a_in
++
++Run:  python3 model/systolic_model.py
++"""
++import numpy as np
++
++FRAC = 8
++
++
++def wrap32(x):
++    return ((x + (1 << 31)) & 0xFFFFFFFF) - (1 << 31)
++
++
++class ArrayModel:
++    def __init__(self, n):
++        self.n = n
++        self.cycles = 0
++        self.reset()
++
++    def reset(self):
++        n = self.n
++        self.w = np.zeros((n, n), dtype=np.int64)
++        self.a = np.zeros((n, n), dtype=np.int64)
++        self.acc = np.zeros((n, n), dtype=np.int64)
++
++    def tick(self, top_w, left_a, clear=False, enable=True):
++        self.cycles += 1
++        if not enable:
++            return
++        w_in = np.vstack([np.asarray(top_w)[None, :], self.w[:-1, :]])
++        a_in = np.hstack([np.asarray(left_a)[:, None], self.a[:, :-1]])
++        prod = (w_in * a_in) >> FRAC          # numpy >> on int64 is arithmetic
++        acc = prod if clear else self.acc + prod
++        self.acc = wrap32(acc)
++        self.w, self.a = w_in, a_in
++
++
++def ref_matmul(A, B):
++    """Reference: sum_k floor(A[i,k]*B[k,j] / 2^FRAC)  (matches RTL truncation)."""
++    A = A.astype(np.int64)
++    B = B.astype(np.int64)
++    out = np.zeros((A.shape[0], B.shape[1]), dtype=np.int64)
++    for k in range(A.shape[1]):
++        out += (np.outer(A[:, k], B[k, :])) >> FRAC
++    return out
++
++
++# ---------------------------------------------------------------------------
++# Baseline schedule (mirrors tb_mnist.cpp::matvec_multiply)
++# ---------------------------------------------------------------------------
++def baseline_matvec(arr, W, x):
++    n = arr.n
++    M, K = W.shape
++    y = np.zeros(M, dtype=np.int64)
++    ntiles = -(-K // n)
++    for i in range(M):
++        for kt in range(ntiles):
++            for cyc in range(3 * n - 2):
++                w = np.zeros(n, dtype=np.int64)
++                a = np.zeros(n, dtype=np.int64)
++                for j in range(n):
++                    kk = cyc - j
++                    k = kt * n + kk
++                    if 0 <= kk < n and k < K:
++                        w[j] = W[i, k]
++                for r in range(n):
++                    kk = cyc - r
++                    k = kt * n + kk
++                    if 0 <= kk < n and k < K:
++                        a[r] = x[k]
++                arr.tick(w, a, clear=(cyc == 0 and kt == 0))
++        arr.tick(np.zeros(n, dtype=np.int64), np.zeros(n, dtype=np.int64), enable=False)
++        y[i] = arr.acc[n - 1, 0]               # bottom-left PE, as in the TB
++    return y
++
++
++# ---------------------------------------------------------------------------
++# Batched streaming schedule: C(M x n) = A(M x K) * B(K x n), B = batch of n
++# activation vectors. One output tile (n rows of A) per pass; K streamed
++# continuously, results read from ALL PEs (needs the row_sel read port).
++# ---------------------------------------------------------------------------
++def batched_matmul(arr, A, B):
++    n = arr.n
++    M, K = A.shape
++    assert B.shape == (K, n)
++    C = np.zeros((M, n), dtype=np.int64)
++    for mt in range(-(-M // n)):
++        rows = A[mt * n:(mt + 1) * n]
++        if rows.shape[0] < n:                      # pad the last tile with zeros
++            rows = np.vstack([rows, np.zeros((n - rows.shape[0], K), dtype=np.int64)])
++        T = K + 2 * n - 2                           # stream + skew fill/drain
++        for t in range(T):
++            w = np.zeros(n, dtype=np.int64)         # B[k][j] enters column j at t = k + j
++            a = np.zeros(n, dtype=np.int64)         # A[i][k] enters row i at t = k + i
++            for j in range(n):
++                k = t - j
++                if 0 <= k < K:
++                    w[j] = B[k, j]
++            for i in range(n):
++                k = t - i
++                if 0 <= k < K:
++                    a[i] = rows[i, k]
++            arr.tick(w, a, clear=(t == 0))
++        for _ in range(n):                          # read-out: one row per cycle
++            arr.tick(np.zeros(n, dtype=np.int64), np.zeros(n, dtype=np.int64), enable=False)
++        C[mt * n:(mt + 1) * n] = arr.acc[: min(n, M - mt * n)]
++    return C
++
++
++def sat_relu(v, relu):
++    v = np.clip(v, -32768, 32767)
++    return np.maximum(v, 0) if relu else v
++
++
++def cycles_baseline(n, layers):
++    return sum(M * (-(-K // n) * (3 * n - 2) + 1) for M, K in layers)
++
++
++def cycles_batched(n, layers):          # cycles for a batch of n images
++    return sum(-(-M // n) * (K + 2 * n - 2 + n) for M, K in layers)
++
++
++def main():
++    rng = np.random.default_rng(1)
++    layers = [(128, 784), (64, 128), (10, 64)]
++
++    print("== Functional checks against the fixed-point reference ==")
++    for n in (4, 8):
++        # scale so values look like Q8.8 weights/activations
++        W = rng.integers(-300, 300, size=(20, 36))
++        x = rng.integers(0, 256, size=36)
++        arr = ArrayModel(n)
++        y = baseline_matvec(arr, W, x)
++        ok1 = np.array_equal(y, ref_matmul(W, x[:, None])[:, 0])
++
++        A = rng.integers(-300, 300, size=(10, 36))
++        B = rng.integers(0, 256, size=(36, n))
++        arr = ArrayModel(n)
++        C = batched_matmul(arr, A, B)
++        ok2 = np.array_equal(C, ref_matmul(A, B))
++        print(f"  N={n}: baseline matvec {'PASS' if ok1 else 'FAIL'}, "
++              f"batched matmul (all PEs) {'PASS' if ok2 else 'FAIL'}")
++        assert ok1 and ok2
++
++    print("\n== Cycle counts for 784->128->64->10 (model, formula-checked) ==")
++    # confirm the formulas equal what the model actually ticks
++    n = 4
++    arr = ArrayModel(n)
++    baseline_matvec(arr, rng.integers(-5, 5, (8, 16)), rng.integers(0, 9, 16))
++    assert arr.cycles == cycles_baseline(n, [(8, 16)])
++    arr = ArrayModel(n)
++    batched_matmul(arr, rng.integers(-5, 5, (8, 16)), rng.integers(0, 9, (16, n)))
++    assert arr.cycles == cycles_batched(n, [(8, 16)])
++
++    useful = sum(M * K for M, K in layers)          # MACs per image
++    base4 = cycles_baseline(4, layers)
++    print(f"  MACs per image: {useful:,}")
++    print(f"  {'config':<22}{'cycles/image':>14}{'MACs/cycle':>12}{'PE util':>9}{'speedup':>9}")
++    for n in (4, 8, 16):
++        c = cycles_baseline(n, layers)
++        print(f"  baseline N={n:<2}{'':<9}{c:>14,}{useful / c:>12.2f}{useful / c / n**2:>9.1%}{base4 / c:>8.2f}x")
++    for n in (4, 8, 16):
++        c = cycles_batched(n, layers) / n
++        print(f"  batched  N={n:<2}{'':<9}{c:>14,.0f}{useful / c:>12.2f}{useful / c / n**2:>9.1%}{base4 / c:>8.1f}x")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/rtl/accelerator_top.v b/rtl/accelerator_top.v
+index 094d1d2..2d23e03 100644
+--- a/rtl/accelerator_top.v
++++ b/rtl/accelerator_top.v
+@@ -53,6 +53,10 @@ module accelerator_top #(
+     // Accumulator outputs (bottom row)
+     output wire signed [ARRAY_SIZE*2*DATA_WIDTH-1:0] sa_acc_out,
+ 
++    // NEW: read any accumulator row (enables using all PEs)
++    input  wire [$clog2(ARRAY_SIZE)-1:0]             sa_row_sel,
++    output wire signed [ARRAY_SIZE*2*DATA_WIDTH-1:0] sa_acc_row_out,
++
+     // Output buffer write interface (for storing results)
+     input  wire                      output_wr_en,
+     input  wire [ADDR_WIDTH-1:0]     output_wr_addr,
+@@ -77,7 +81,9 @@ module accelerator_top #(
+         .clear_acc (sa_clear),
+         .weight_in (sa_weight_in),
+         .act_in    (sa_act_in),
+-        .acc_out   (sa_acc_out)
++        .acc_out   (sa_acc_out),
++        .row_sel     (sa_row_sel),
++        .acc_row_out (sa_acc_row_out)
+     );
+ 
+     // =========================================================================
+diff --git a/rtl/systolic_array.v b/rtl/systolic_array.v
+index 141e2af..728ba46 100644
+--- a/rtl/systolic_array.v
++++ b/rtl/systolic_array.v
+@@ -33,7 +33,12 @@ module systolic_array #(
+     input  wire signed [ARRAY_SIZE*DATA_WIDTH-1:0] act_in,
+ 
+     // Bottom-edge outputs: accumulator from each column of bottom row
+-    output wire signed [ARRAY_SIZE*2*DATA_WIDTH-1:0] acc_out
++    output wire signed [ARRAY_SIZE*2*DATA_WIDTH-1:0] acc_out,
++
++    // NEW: read any row of accumulators (combinational mux, backward compatible
++    // with acc_out above). Lets the testbench/DMA use all ARRAY_SIZE^2 PEs.
++    input  wire [$clog2(ARRAY_SIZE)-1:0]             row_sel,
++    output wire signed [ARRAY_SIZE*2*DATA_WIDTH-1:0] acc_row_out
+ );
+ 
+     // Internal wires for PE interconnections
+@@ -92,4 +97,11 @@ module systolic_array #(
+         end
+     endgenerate
+ 
++    // NEW: selectable row read-out
++    generate
++        for (c = 0; c < ARRAY_SIZE; c = c + 1) begin : row_sel_conn
++            assign acc_row_out[c*2*DATA_WIDTH +: 2*DATA_WIDTH] = pe_acc[row_sel][c];
++        end
++    endgenerate
++
+ endmodule
+diff --git a/sim/Makefile b/sim/Makefile
+index 46622a4..2101c98 100644
+--- a/sim/Makefile
++++ b/sim/Makefile
+@@ -14,7 +14,7 @@ VFLAGS    += -I$(RTL_DIR)
+ VFLAGS_ACCEL := $(VFLAGS) -Wno-UNUSEDSIGNAL -Wno-PINCONNECTEMPTY -Wno-UNUSEDPARAM -Wno-CASEINCOMPLETE
+ 
+ # Default target
+-.PHONY: all clean help
++.PHONY: all clean help model
+ 
+ all: test_mac_pe
+ 
+@@ -86,6 +86,21 @@ test_mnist: $(ACCEL_RTL) $(TB_DIR)/tb_mnist.cpp
+ 	@echo "=== Running MNIST inference ==="
+ 	@$(OBJ_DIR)/tb_mnist
+ 
++# MNIST Inference, batched (uses all PEs; needs patched rtl/ with row_sel port)
++test_mnist_batched: $(ACCEL_RTL) $(TB_DIR)/tb_mnist_batched.cpp
++	@echo "=== Building batched MNIST testbench ==="
++	verilator $(VFLAGS_ACCEL) \
++		--top-module accelerator_top \
++		-o tb_mnist_batched \
++		$(ACCEL_RTL) \
++		$(TB_DIR)/tb_mnist_batched.cpp
++	@echo "=== Running batched MNIST inference ==="
++	@$(OBJ_DIR)/tb_mnist_batched
++
++# Python cycle-accurate model (no Verilator needed)
++model:
++	python3 ../model/systolic_model.py
++
+ # =============================================================================
+ # Utilities
+ # =============================================================================
+diff --git a/tb/tb_mnist_batched.cpp b/tb/tb_mnist_batched.cpp
+new file mode 100755
+index 0000000..a05e2c0
+--- /dev/null
++++ b/tb/tb_mnist_batched.cpp
+@@ -0,0 +1,158 @@
++// =============================================================================
++// Testbench: tb_mnist_batched   (UNTESTED -- written without Verilator access;
++//            schedule is a direct port of model/systolic_model.py::batched_matmul,
++//            which is verified against a fixed-point reference)
++//
++// Runs MNIST inference on the systolic array with a BATCH of ARRAY_SIZE images
++// per pass, so every PE computes a useful MAC (C = W * X, X = 4 images as columns).
++// K is streamed continuously: K + 2N - 2 cycles per output tile instead of
++// ceil(K/N) * (3N - 2) per *single output element* in tb_mnist.cpp.
++//
++// Needs the patched rtl/systolic_array.v + rtl/accelerator_top.v (row_sel port).
++// =============================================================================
++#include <cstdio>
++#include <cstdlib>
++#include <cmath>
++#include <memory>
++#include <vector>
++#include <string>
++#include <fstream>
++#include <sstream>
++#include <algorithm>
++#include "Vaccelerator_top.h"
++#include "verilated.h"
++
++static const int N = 4;                 // ARRAY_SIZE (matches RTL default)
++static const int DATA_WIDTH = 16;
++
++static uint64_t pack_bus(const int16_t v[N]) {
++    uint64_t r = 0;
++    for (int i = 0; i < N; i++) r |= ((uint64_t)(uint16_t)v[i]) << (i * DATA_WIDTH);
++    return r;
++}
++
++static bool load_hex(const std::string& path, std::vector<int16_t>& out, size_t expect) {
++    std::ifstream f(path);
++    if (!f.is_open()) { printf("Error: cannot open %s\n", path.c_str()); return false; }
++    std::string line;
++    out.clear();
++    while (std::getline(f, line)) {
++        if (line.empty() || line[0] == '/') continue;
++        unsigned int v; std::istringstream(line) >> std::hex >> v;
++        out.push_back((int16_t)(uint16_t)v);
++    }
++    if (out.size() < expect) { printf("Error: %s has %zu values, need %zu\n", path.c_str(), out.size(), expect); return false; }
++    return true;
++}
++
++static bool load_labels(const std::string& path, std::vector<int>& out) {
++    std::ifstream f(path);
++    if (!f.is_open()) { printf("Error: cannot open %s\n", path.c_str()); return false; }
++    std::string line;
++    while (std::getline(f, line)) { if (line.empty() || line[0] == '/') continue; out.push_back(std::stoi(line)); }
++    return true;
++}
++
++struct Accel {
++    std::unique_ptr<VerilatedContext> ctx;
++    std::unique_ptr<Vaccelerator_top> dut;
++    uint64_t cycles = 0;
++
++    Accel() {
++        ctx = std::make_unique<VerilatedContext>();
++        dut = std::make_unique<Vaccelerator_top>(ctx.get());
++    }
++    void tick() { dut->clk = 0; dut->eval(); dut->clk = 1; dut->eval(); cycles++; }
++
++    void reset() {
++        dut->rst_n = 0; dut->start = 0; dut->sa_enable = 0; dut->sa_clear = 0;
++        dut->sa_weight_in = 0; dut->sa_act_in = 0; dut->sa_row_sel = 0;
++        dut->output_wr_en = 0; dut->output_wr_addr = 0; dut->output_wr_data = 0;
++        dut->output_rd_addr = 0; dut->apply_relu = 0;
++        dut->matrix_rows = 0; dut->matrix_cols = 0; dut->matrix_inner = 0;
++        tick(); tick(); dut->rst_n = 1; tick();
++    }
++
++    // C[M x N] = A[M x K] * B[K x N]; B column j = activation vector of image j.
++    // Output is saturated to Q8.8 and optionally ReLU'd (done in C++, like the
++    // original TB -- moving this into RTL is a later step).
++    void matmul_batch(const std::vector<int16_t>& A, int M, int K,
++                      const std::vector<int16_t>& B,      // K x N, row-major
++                      std::vector<int16_t>& C, bool relu) {
++        C.assign((size_t)M * N, 0);
++        const int T = K + 2 * N - 2;
++        for (int mt = 0; mt < (M + N - 1) / N; mt++) {
++            dut->sa_enable = 1;
++            for (int t = 0; t < T; t++) {
++                dut->sa_clear = (t == 0);
++                int16_t w[N] = {0}, a[N] = {0};
++                for (int j = 0; j < N; j++) { int k = t - j; if (k >= 0 && k < K) w[j] = B[(size_t)k * N + j]; }
++                for (int i = 0; i < N; i++) {
++                    int k = t - i, row = mt * N + i;
++                    if (k >= 0 && k < K && row < M) a[i] = A[(size_t)row * K + k];
++                }
++                dut->sa_weight_in = pack_bus(w);
++                dut->sa_act_in = pack_bus(a);
++                tick();
++            }
++            dut->sa_enable = 0; dut->sa_clear = 0;
++            dut->sa_weight_in = 0; dut->sa_act_in = 0;
++            for (int r = 0; r < N; r++) {                 // read one PE row per cycle
++                dut->sa_row_sel = r;
++                tick();
++                int row = mt * N + r;
++                if (row >= M) continue;
++                for (int c = 0; c < N; c++) {
++                    int32_t acc = (int32_t)dut->sa_acc_row_out[c];
++                    int32_t s = std::max(-32768, std::min(32767, acc));
++                    if (relu && s < 0) s = 0;
++                    C[(size_t)row * N + c] = (int16_t)s;
++                }
++            }
++        }
++    }
++};
++
++int main() {
++    const std::string d = "../data";
++    std::vector<int16_t> w1, w2, w3, imgs;
++    std::vector<int> labels;
++    if (!load_hex(d + "/mnist_weights/fc1_weights.hex", w1, 128 * 784)) return 1;
++    if (!load_hex(d + "/mnist_weights/fc2_weights.hex", w2, 64 * 128)) return 1;
++    if (!load_hex(d + "/mnist_weights/fc3_weights.hex", w3, 10 * 64)) return 1;
++    if (!load_hex(d + "/mnist_test/test_images.hex", imgs, 100 * 784)) return 1;
++    if (!load_labels(d + "/mnist_test/test_labels.hex", labels)) return 1;
++
++    const int num_test = 100;                       // multiple of N
++    Accel acc;
++    acc.reset();
++    uint64_t start = acc.cycles;
++    int correct = 0;
++
++    for (int b = 0; b < num_test; b += N) {
++        // X[k][j] = pixel k of image (b + j)
++        std::vector<int16_t> X(784 * N);
++        for (int j = 0; j < N; j++)
++            for (int k = 0; k < 784; k++) X[(size_t)k * N + j] = imgs[(size_t)(b + j) * 784 + k];
++
++        std::vector<int16_t> h1, h2, logits;
++        acc.matmul_batch(w1, 128, 784, X,  h1, true);
++        acc.matmul_batch(w2, 64, 128,  h1, h2, true);
++        acc.matmul_batch(w3, 10, 64,   h2, logits, false);
++
++        for (int j = 0; j < N; j++) {
++            int best = 0;
++            for (int c = 1; c < 10; c++)
++                if (logits[(size_t)c * N + j] > logits[(size_t)best * N + j]) best = c;
++            if (best == labels[b + j]) correct++;
++        }
++    }
++
++    uint64_t total = acc.cycles - start;
++    printf("=== Batched MNIST inference (batch=%d, %dx%d array) ===\n", N, N, N);
++    printf("  Accuracy:         %.2f%% (%d/%d)\n", 100.0 * correct / num_test, correct, num_test);
++    printf("  Total cycles:     %lu\n", (unsigned long)total);
++    printf("  Cycles per image: %.0f   (baseline tb_mnist: ~273,162)\n", (double)total / num_test);
++    printf("  Model prediction: 6,960 cycles/image\n");
++    return (100.0 * correct / num_test >= 85.0) ? 0 : 1;
++}
+diff --git a/tb/tb_systolic.cpp b/tb/tb_systolic.cpp
+index 1a2f3f8..8d00ff6 100644
+--- a/tb/tb_systolic.cpp
++++ b/tb/tb_systolic.cpp
+@@ -174,7 +174,7 @@ public:
+         printf("  RTL acc_out[*] (bottom row):\n    [");
+         bool all_pass = true;
+         for (int j = 0; j < N; j++) {
+-            int32_t rtl_val = extract_acc(dut->acc_out, j);
++            int32_t rtl_val = extract_acc(dut->acc_out.data(), j);
+             double rtl_float = acc_to_float(rtl_val);
+             double ref_float = acc_to_float(C_ref[N-1][j]);
+             printf(" %8.3f", rtl_float);
